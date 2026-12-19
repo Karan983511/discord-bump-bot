@@ -3,6 +3,7 @@ import { Client } from 'discord.js-selfbot-v13';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
 import { MongoStateManager } from './mongoStateManager.js';
+import { sendBumpCommand } from './bumpCommand.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname  = dirname(__filename);
@@ -102,7 +103,7 @@ async function doBump(client, bot) {
   console.log(`[${bot.name}] Sending /bump ...`);
 
   try {
-    await channel.sendSlash(bot.id, bot.command);
+    await sendBumpCommand(channel, bot);
     
     // Update state in memory and MongoDB
     if (!state.bumpTimestamps) state.bumpTimestamps = {};
