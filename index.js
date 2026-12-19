@@ -1,11 +1,7 @@
 import 'dotenv/config';
 import { Client } from 'discord.js-selfbot-v13';
-import { fileURLToPath } from 'url';
-import { dirname } from 'path';
+import { startBumps } from './bump.js';
 import { MongoStateManager } from './mongoStateManager.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname  = dirname(__filename);
 
 // ─── Validate ──────────────────────────────────────────────────────────[...]
 if (!process.env.DISCORD_USER_TOKEN) {
@@ -59,8 +55,6 @@ const BOTS = [
 ];
 
 // ─── Helpers ──────────────────────────────────────────────────────────–[...]
-const rand = (max) => Math.floor(Math.random() * max);
-
 function fmt(ms) {
   const s = Math.floor(ms / 1000);
   const m = Math.floor(s / 60);
@@ -75,51 +69,7 @@ const stateManager = new MongoStateManager(MONGODB_URI);
 let state = {}; // In-memory cache
 
 // ─── Bump bot ──────────────────────────────────────────────────────────[...]
-function scheduleBump(client, bot) {
-  const now      = Date.now();
-  const lastBump = state.bumpTimestamps?.[bot.id] || 0;
-  const elapsed  = now - lastBump;
-  const wait     = Math.max(0, bot.cooldownMs + rand(bot.jitterMs) - elapsed);
-
-  console.log(
-    `[${bot.name}] Next bump in ${fmt(wait)}` +
-    (lastBump ? ` (last bump ${fmt(elapsed)} ago)` : ' (no previous bump)')
-  );
-
-  setTimeout(() => doBump(client, bot), wait);
-}
-
-async function doBump(client, bot) {
-  const guild   = client.guilds.cache.get(BUMP_GUILD_ID);
-  const channel = guild?.channels.cache.get(BUMP_CHAN_ID);
-
-  if (!guild || !channel) {
-    console.error(`[${bot.name}] Guild/channel not found — retrying in ${fmt(bot.retryMs)}`);
-    setTimeout(() => doBump(client, bot), bot.retryMs);
-    return;
-  }
-
-  console.log(`[${bot.name}] Sending /bump ...`);
-
-  try {
-    await channel.sendSlash(bot.id, bot.command);
-    
-    // Update state in memory and MongoDB
-    if (!state.bumpTimestamps) state.bumpTimestamps = {};
-    state.bumpTimestamps[bot.id] = Date.now();
-    await stateManager.updateField('bumpTimestamps', state.bumpTimestamps);
-    
-    console.log(`[${bot.name}] ✓ /bump sent successfully`);
-  } catch (err) {
-    console.error(`[${bot.name}] /bump failed: ${err.message} — retrying in ${fmt(bot.retryMs)}`);
-    setTimeout(() => doBump(client, bot), bot.retryMs);
-    return;
-  }
-
-  const next = bot.cooldownMs + rand(bot.jitterMs);
-  console.log(`[${bot.name}] Next bump in ${fmt(next)}`);
-  setTimeout(() => doBump(client, bot), next);
-}
+let stopBumps;
 
 // ─── VC bot ──────────────────────────────────────────────────────────–[...]
 
@@ -185,18 +135,23 @@ function scheduleRejoin(client) {
 // ─── Boot ───────────────────────────────────────────────────────────[...]
 const client = new Client({ checkUpdate: false });
 
-client.on('ready', async () => {
+client.once('ready', async () => {
   console.log(`[bot] Logged in as ${client.user.tag}`);
   console.log(`[bot] Bump  → guild: ${BUMP_GUILD_ID} | channel: ${BUMP_CHAN_ID}`);
   console.log(`[bot] VC    → guild: ${VC_GUILD_ID} | channel: ${VC_CHANNEL_ID}`);
   console.log(`[bot] Owner → ${OWNER_USER_ID}`);
 
-  // Load state from MongoDB
-  state = await stateManager.loadState();
-  console.log('[bot] State loaded from MongoDB:', state);
-
-  // Start bump scheduler
-  for (const bot of BOTS) scheduleBump(client, bot);
+  try {
+    state = await stateManager.loadState();
+  } catch {
+    console.error('[FATAL] Cannot restore saved timestamps. Stopping before scheduling.');
+    process.exit(1);
+    return;
+  }
+  stopBumps = startBumps({
+    client, guildId: BUMP_GUILD_ID, channelId: BUMP_CHAN_ID,
+    bots: BOTS, state, storage: stateManager,
+  });
 
   // If the owner had the bot online before restart, rejoin automatically
   if (state.userWantsVC) {
@@ -269,13 +224,18 @@ client.on('messageCreate', async (message) => {
   }
 });
 
-client.on('error', (err) => console.error('[client error]', err.message));
-
-// Keep alive
-setInterval(() => {}, 1 << 30);
-
-process.on('unhandledRejection', (r) => console.error('[unhandledRejection]', r));
-process.on('uncaughtException',  (e) => console.error('[uncaughtException]', e.message));
+// Never print an API error object. It may contain private request data.
+function reportError(source, error) {
+  const status = Number.isInteger(error?.httpStatus) ? ' HTTP ' + error.httpStatus : '';
+  const code = Number.isInteger(error?.code) ? ' code ' + error.code : '';
+  console.error(`[${source}] Discord client or runtime failure${status}${code}`);
+}
+client.on('error', error => reportError('client', error));
+process.on('unhandledRejection', error => reportError('unhandledRejection', error));
+process.on('uncaughtException', error => {
+  reportError('uncaughtException', error);
+  process.exit(1);
+});
 
 // ─── Connect to MongoDB then login ──────────────────���───────────────────
 (async () => {
@@ -288,14 +248,23 @@ process.on('uncaughtException',  (e) => console.error('[uncaughtException]', e.m
 
     await client.login(TOKEN);
   } catch (err) {
-    console.error('[FATAL] Startup error:', err.message);
+    if (err?.code === 'TOKEN_INVALID' || err?.httpStatus === 401) {
+      console.error('[FATAL] Discord rejected login. No commands were scheduled.');
+    } else {
+      reportError('FATAL startup', err);
+    }
     process.exit(1);
   }
 })();
 
-// Graceful shutdown
-process.on('SIGINT', async () => {
+// Railway sends SIGTERM when replacing a deployment.
+async function shutdown() {
   console.log('[bot] Shutting down gracefully...');
+  stopBumps?.();
+  clearTimeout(rejoinTimer);
+  client.destroy();
   await stateManager.disconnect();
   process.exit(0);
-});
+}
+process.once('SIGINT', shutdown);
+process.once('SIGTERM', shutdown);

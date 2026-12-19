@@ -1,10 +1,23 @@
 # discord-bump-bot
 
-One process, one Railway service — bump bot + VC bot running together.
+One process handles bump status and voice controls.
+
+> Discord [prohibits automated user accounts](https://support.discord.com/hc/en-us/articles/115002192352-Automated-User-Accounts-Self-Bots). [DISBOARD requires manual bumps](https://disboard.org/site/guidelines). This branch does not bypass those restrictions.
+
+## Offline checks
+
+Use Node.js 20.18.1 or newer. Run `npm ci`, then `npm test`. The tests use simulated Discord responses and database calls. They require no account or MongoDB credentials.
+
+## Reading the logs
+
+- A confirmed bump requires an explicit success message from the expected service in the configured channel. A cooldown, denial or unknown reply leaves the saved timestamp alone.
+- A lookup failure can mean the library received an empty list or swallowed an API error. Logs include the HTTP status when the library exposes it. A missing application message alone does not prove an ID is wrong.
+- A missing Discord session blocks sending. HTTP 401 during a failed attempt pauses both schedules. HTTP 403 pauses the affected schedule. Pauses last until the process exits.
+- A failed database read stops startup to avoid losing track of earlier bumps. A failed write leaves the confirmation in memory until restart.
 
 ## What it does
 
-- Auto-bumps DISBOARD every 2h and Discadia every 12h
+- Tracks separate schedules for DISBOARD and Discadia
 - `%golive` → joins your voice channel (mic on, speaker on)
 - `%gooffline` → leaves the voice channel
 - Only your user ID can trigger VC commands
@@ -29,6 +42,7 @@ node index.js
 | Variable | Description |
 |---|---|
 | `DISCORD_USER_TOKEN` | Your Discord account token (**required**) |
+| `MONGODB_URI` | MongoDB connection string (required) |
 | `GUILD_ID` | Bump bot server ID (default hardcoded) |
 | `CHANNEL_ID` | Bump bot channel ID (default hardcoded) |
 | `VC_GUILD_ID` | VC server ID (default hardcoded) |

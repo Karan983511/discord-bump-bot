@@ -34,8 +34,8 @@ export class MongoStateManager {
       this.connected = true;
       console.log('[mongodb] ✅ Connected to MongoDB Atlas');
       return true;
-    } catch (err) {
-      console.error('[mongodb] ❌ Connection failed:', err.message);
+    } catch {
+      console.error('[mongodb] Connection failed. Check database availability and configuration.');
       this.connected = false;
       return false;
     }
@@ -45,43 +45,31 @@ export class MongoStateManager {
    * Load state from MongoDB
    */
   async loadState() {
+    if (!this.connected) throw new Error('Cannot load state while disconnected');
+    const doc = await StateModel.findByIdAndUpdate(
+      'singleton',
+      { $setOnInsert: { userWantsVC: false, bumpTimestamps: {} } },
+      { upsert: true, new: true }
+    );
+    // Object.entries(new Map()) is empty, even when the map has values.
+    const state = doc.toObject({ flattenMaps: true });
+    state.bumpTimestamps ??= {};
+    return state;
+  }
+
+  // Never replace another service's timestamp or move a later confirmation back.
+  async recordBump(botId, timestamp) {
+    if (!this.connected || !/^\d+$/.test(botId) || !Number.isSafeInteger(timestamp) || timestamp <= 0) {
+      return false;
+    }
     try {
-      if (!this.connected) {
-        console.warn('[mongodb] Not connected, returning empty state');
-        return {
-          userWantsVC: false,
-          bumpTimestamps: {},
-        };
-      }
-
-      let doc = await StateModel.findById('singleton');
-
-      // Create if doesn't exist
-      if (!doc) {
-        doc = await StateModel.create({
-          _id: 'singleton',
-          userWantsVC: false,
-          bumpTimestamps: new Map(),
-        });
-        console.log('[mongodb] Created new state document');
-      }
-
-      // Convert Map back to object for easier use
-      const state = doc.toObject();
-      if (state.bumpTimestamps && typeof state.bumpTimestamps === 'object') {
-        // bumpTimestamps is already an object, convert to proper format
-        const timestamps = {};
-        for (const [key, value] of Object.entries(state.bumpTimestamps)) {
-          timestamps[key] = value;
-        }
-        state.bumpTimestamps = timestamps;
-      }
-
-      console.log('[mongodb] ✅ State loaded successfully');
-      return state;
-    } catch (err) {
-      console.error('[mongodb] Error loading state:', err.message);
-      return { userWantsVC: false, bumpTimestamps: {} };
+      const result = await StateModel.updateOne(
+        { _id: 'singleton' },
+        { $max: { ['bumpTimestamps.' + botId]: timestamp }, $currentDate: { updatedAt: true } }
+      );
+      return result.matchedCount === 1;
+    } catch {
+      return false;
     }
   }
 
@@ -113,8 +101,8 @@ export class MongoStateManager {
 
       console.log('[mongodb] ✅ State saved successfully');
       return true;
-    } catch (err) {
-      console.error('[mongodb] Error saving state:', err.message);
+    } catch {
+      console.error('[mongodb] State write failed.');
       return false;
     }
   }
@@ -139,8 +127,8 @@ export class MongoStateManager {
 
       console.log(`[mongodb] ✅ Updated ${fieldName}`);
       return true;
-    } catch (err) {
-      console.error(`[mongodb] Error updating ${fieldName}:`, err.message);
+    } catch {
+      console.error(`[mongodb] Update failed for ${fieldName}.`);
       return false;
     }
   }
@@ -155,8 +143,8 @@ export class MongoStateManager {
         this.connected = false;
         console.log('[mongodb] Disconnected');
       }
-    } catch (err) {
-      console.error('[mongodb] Disconnect error:', err.message);
+    } catch {
+      console.error('[mongodb] Disconnect failed.');
     }
   }
 }
