@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bump scheduler · Offline test</title>
+<style>
+:root{color-scheme:dark;--ink:#f1f3fa;--soft:#b3baca;--line:#343a4b;--mint:#86ebc6;--amber:#ffcd8a;--violet:#b6a2ff}
+*{box-sizing:border-box}
+body{margin:0;background:#10131b;color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:800px;margin:auto;padding:30px 26px 52px}
+header,section header,footer,.controls,.context,.service>div{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{display:flex;align-items:center;gap:9px;font-weight:650;letter-spacing:-.025em;font-size:18px}
+svg{color:var(--violet)}
+small,.eyebrow,footer,time{font-size:13px;color:var(--soft)}
+.eyebrow{font-weight:650;letter-spacing:.12em;text-transform:uppercase;font-size:11px}
+header small{padding:5px 10px;border:1px solid #3e475b;border-radius:20px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(30px,6vw,42px);font-weight:650;letter-spacing:-.052em;line-height:1.1;margin:34px 0 10px}
+p{max-width:680px;color:var(--soft);font-size:15px}
+label{display:block;margin:26px 0 8px}
+select,button{appearance:auto;font:inherit;color:inherit;min-height:46px;background:#232836;border:1px solid #424859;border-radius:11px;padding:10px 14px;cursor:pointer}
+select{width:100%;font-weight:550}
+button:focus-visible,select:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+button:hover:enabled,select:hover{border-color:var(--violet)}
+#explanation{padding:10px 1px 18px;min-height:72px;font-size:14px}
+.panel{border:1px solid var(--line);background:#191e2a;border-radius:20px;padding:22px}
+#state{font-size:14px;font-weight:600;color:var(--mint);display:inline-flex;gap:8px;align-items:center}
+#state:before{content:'';width:8px;height:8px;border-radius:50%;background:currentColor}
+#state.paused,.warn{color:var(--amber)}
+#clock{font:500 17px ui-monospace,monospace;letter-spacing:-.5px}
+.grid{display:grid;grid-template-columns:1fr 1fr;margin:18px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.service{padding:17px 0}
+.service+.service{border-left:1px solid var(--line);padding-left:21px}
+.service strong{display:block;font-size:clamp(17px,3.8vw,24px);letter-spacing:-.04em;line-height:1.25;margin:8px 0}
+.service>div{font-size:14px;font-weight:600;color:var(--soft)}
+.service small{display:block;font-variant-numeric:tabular-nums}
+.info{color:var(--mint)}
+.controls button{font-weight:600;font-size:14px}
+#next{background:var(--violet);color:#15112a;border-color:transparent;flex:1}
+#next:hover:enabled{background:#cec1ff}
+#next:disabled{background:#2a3040;color:var(--soft);cursor:default}
+h2{margin-top:26px;font-size:19px;letter-spacing:-.03em}
+ul{padding:0;list-style:none;margin:6px 0 16px}
+li{display:grid;grid-template-columns:86px 1fr;align-items:baseline;gap:8px;border-bottom:1px solid var(--line);padding:14px 0;font-size:14px;overflow-wrap:anywhere}
+time{font:12px ui-monospace,monospace;color:var(--violet)}
+footer{font-size:12px;justify-content:start}
+@media(max-width:540px){main{padding:22px 17px 36px}.panel{padding:16px}h1{margin-top:26px}.service+.service{padding-left:12px}.service small{font-size:12px}.service strong{font-size:clamp(16px,4.5vw,20px)}li{grid-template-columns:74px 1fr}#explanation{min-height:85px}.controls{gap:8px}.controls button{padding:10px}.service{overflow-wrap:anywhere}}
+</style>
+</head>
+<body><main>
+<header><div class="brand"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M2 15h5l3-10 5 16 3-10 2 4h4" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg> Bump scheduler</div><small>Offline test</small></header>
+<h1>Replay a bump cycle</h1>
+<p>Run the scheduler with simulated replies. No sign-in, live commands or database writes.</p>
+<label for="case" class="eyebrow">Test scenario</label>
+<select id="case"></select>
+<p id="explanation"></p>
+<section class="panel" aria-label="Simulation results">
+<div aria-live="polite">
+<div class="context"><span id="state"></span><span id="clock" aria-label="Elapsed time"></span></div>
+<div class="grid">
+<div class="service"><div>DISBOARD</div><strong id="board-status"></strong><small id="board-counts"></small></div>
+<div class="service"><div>Discadia</div><strong id="cadia-status"></strong><small id="cadia-counts"></small></div>
+</div></div>
+<div class="controls"><button id="reset">Restart test</button><button id="next">Advance</button></div>
+</section>
+<h2>Scheduler log</h2>
+<ul id="events"></ul>
+<footer>Simulated clock · Random delays disabled for repeatable results</footer>
+</main>
+<script type="module">
+/* scheduler */
+/* runner */
+</script>
+</body></html>
